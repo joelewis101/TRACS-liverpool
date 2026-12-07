@@ -12,6 +12,10 @@ data/secrets/*
 data/processed/archive
 
 R/msm/hmm_bin_2s_ranef
+R/msm/hmm_bin_2s_ranef_env
 R/msm/tracs_msm_mod_nocovs
 R/msm/tracs_msm_mod_nocovs_fixef
 R/msm/*.html
+
+plots/
+tables/
