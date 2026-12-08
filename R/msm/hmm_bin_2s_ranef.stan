@@ -3,13 +3,13 @@
 functions {
 
   matrix generate_P_matrix(real t, vector q, vector beta_01, vector beta_10,
-  vector covs, real a10, real a01) {
+  vector covs, real a01) {
     matrix[2,2] Q;
     matrix[2,2] P;
 
     Q[1,2] = q[1] * exp(dot_product(beta_01, covs) + a01);
     Q[1,1] = -Q[1,2];
-    Q[2,1] = q[2] * exp(dot_product(beta_10, covs) + a10);
+    Q[2,1] = q[2] * exp(dot_product(beta_10, covs));
     Q[2,2] = -Q[2,1];
     P = matrix_exp(Q * t);
     return(P);
@@ -48,7 +48,7 @@ data {
   array[n] int state_start;
   array[n] int state_end;
   // covariate values for segment
-  array[n] vector[1] covs;
+  array[n] vector[2] covs;
   array[n] int site;
 
 }
@@ -60,9 +60,8 @@ transformed data {
 parameters {
    // state transition
    vector<lower=0>[2] q; // state transition instantaneous probs (q01, q10)
-   vector[1] beta_01; // covariates on state transitions q00, q01
-   vector[1] beta_10; //
-   vector[N_sites] a10; // random effects by site
+   vector[2] beta_01; // covariates on state transitions q00, q01
+   vector[2] beta_10; //
    vector[N_sites] a01; //
    real<lower=0> sigma_a;  // SDs of random effects
 }
@@ -76,7 +75,6 @@ model {
   row_vector[2] f; // start_vector
   matrix[2,2] P; // transmission probability matrix
   matrix[2,2] E; // emission probability matrix
-  a10 ~ normal(0, sigma_a);
   a01 ~ normal(0, sigma_a);
 
 
@@ -109,7 +107,7 @@ model {
         beta_01,
         beta_10,
         covs[j],
-        a10[site[j]], a01[site[j]]);
+        a01[site[j]]);
       E = generate_E_matrix(
         state_end[j]);
 
@@ -132,10 +130,10 @@ model {
     start_pos = start_pos + n_obs[i];
   }
   // priors
-  q ~ normal(0.1, 0.5);
-  beta_01 ~ student_t(3, 0, 3);
-  beta_10 ~ student_t(3, 0, 3);
-  sigma_a ~ exponential(0.5);
+  q ~ normal(0.1, 0.1);
+  beta_01 ~ normal(0,1);
+  beta_10 ~ normal(0,1);
+  sigma_a ~ normal(0,1);
   // sigma_a01 ~ exponential(0.5);
 }
 
