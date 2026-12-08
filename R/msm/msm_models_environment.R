@@ -118,7 +118,7 @@ p_c <-
     theme_bw() +
     labs(y = "ESBL prevalence") +
   labs(
-    x = "Day since site enrollment in study", fill = "", color = "") +
+    x = "Day since site enrollment in study", fill = "Sample Type", color = "Sample Type") +
   scale_color_manual(values = pal_viridis(option = "B")(6)[c(2,5)]) +
   scale_fill_manual(values = pal_viridis(option = "B")(6)[c(2,5)]) +
   theme(axis.text.x = element_text(angle = 45,hjust = 1))
@@ -188,7 +188,7 @@ as_draws_df(m_blr) |>
   geom_hline(yintercept = 0,linetype = "dashed") +
   labs(y = "Value", x = "Parameter")
 
-ggsave(here("plots/env_sf1.pdf"), p_lr ,width = 4, height = 3)
+ggsave(here("plots/env_sf1_lr.pdf"), p_lr ,width = 4, height = 3)
 
 as_draws_df(m_blr) |>
   pivot_longer(everything()) |>
@@ -210,7 +210,7 @@ as_draws_df(m_blr) |>
   ) |>
   kbl(booktabs = TRUE) |>
   kable_styling(bootstrap_options = "striped") |>
-  save_kable(file = here("tables/env_st1.html"))
+  save_kable(file = here("tables/env_st1_lr.html"))
 
 ##### modelling ----------------------------
 
@@ -384,16 +384,9 @@ print("Simulating from posterior ...")
         initial_p1 = 0,
         q = q(q_1, q_2, a01 = 0, b01 = b01, b10 = b10),
         t = t)
-      # ),
-      # pr_1_covs0 = pr_state1(
-      #   initial_p1 = 0,
-      #   q = q(q_1, q_2, a01 = 0, b01 = 0, b10 = 0),
-      #   t = t
-      # )
     )
 
   sim_df_summary <-
-    # bind_rows(
       sims_df |>
         ungroup() |>
         group_by(t, covariate) |>
@@ -405,36 +398,24 @@ print("Simulating from posterior ...")
           uuci = quantile(pr_1, 0.95),
           .groups = "keep"
         )
-      # sims_df |>
-      #   ungroup() |>
-      #   group_by(t) |>
-      #   summarise(
-      #     pr_1_med = median(pr_1),
-      #     lci = quantile(pr_1, 0.25),
-      #     llci = quantile(pr_1, 0.025),
-      #     uci = quantile(pr_1, 0.75),
-      #     uuci = quantile(pr_1, 0.975),
-      #     .groups = "keep"
-      #   ) |>
-      #   mutate(covariate = "0")
-    # )
 
 
 swab_type_lookup <- tribble(
   ~from, ~to, ~order,
-  "1", "High Touch\nSurface", 5,
+  "1", "High Touch Surface", 5,
   "0", "Shower", 4,
   "2", "Drain", 1,
   "3", "Toilet", 3,
   "4", "Sink", 2
 ) |>
-arrange(order)
+  arrange(order)
    
 sim_df_summary <-
   sim_df_summary |>
   ungroup() |>
   mutate(
     covariate = recode_values(covariate, from = swab_type_lookup$from, to = swab_type_lookup$to),
+    covariate = if_else(grepl("High", covariate), "High Touch\nSurface", covariate),
     covariate = factor(covariate, levels = swab_type_lookup$to)
   )
 
@@ -451,30 +432,31 @@ sim_df_summary |>
 	 fill = "Sample\nLocation",
          x = "Time (days)",
          y = "Pr(ESBL colonisation)") +
-  theme(axis.text.x = element_text(angle = 45,hjust = 1))
+  theme(axis.text.x = element_text(angle = 45,hjust = 1)) +
+  coord_cartesian( xlim = c(0,20), ylim = c(0,0.125))
 
-    soujourn_time_summary <-
-      model_fit$draws(format = "draws_df") |>
-      # as_tibble() |>
-      janitor::clean_names() |>
-      select(matches("draw|q_|beta_.*")) |>
-      mutate(beta_01_0 = 0, beta_10_0 = 0) |>
-      pivot_longer(-c(draw, q_1, q_2), names_to = c("parameter", "covariate"), names_pattern = "beta_(.*)_(.)") |>
-      mutate(parameter = paste0("b", parameter)) |>
-      pivot_wider(id_cols = c(draw, q_1, q_2, covariate), names_from = parameter, values_from = value) |>
-      mutate(mean_state_time_0 = 1 / (q_1 * exp(b01)), mean_state_time_1 = 1 / (q_2 * exp(b10))) |>
-      ungroup() |>
-      select(draw, covariate, mean_state_time_0, mean_state_time_1) |>
-      pivot_longer(-c(draw, covariate)) |>
-      group_by(covariate, name) |>
-      summarise(
-        med = median(value),
-        lci = quantile(value, 0.25),
-        llci = quantile(value, 0.025),
-        uci = quantile(value, 0.75),
-        uuci = quantile(value, 0.975),
-        .groups = "keep"
-      )
+soujourn_time_summary <-
+  model_fit$draws(format = "draws_df") |>
+  # as_tibble() |>
+  janitor::clean_names() |>
+  select(matches("draw|q_|beta_.*")) |>
+  mutate(beta_01_0 = 0, beta_10_0 = 0) |>
+  pivot_longer(-c(draw, q_1, q_2), names_to = c("parameter", "covariate"), names_pattern = "beta_(.*)_(.)") |>
+  mutate(parameter = paste0("b", parameter)) |>
+  pivot_wider(id_cols = c(draw, q_1, q_2, covariate), names_from = parameter, values_from = value) |>
+  mutate(mean_state_time_0 = 1 / (q_1 * exp(b01)), mean_state_time_1 = 1 / (q_2 * exp(b10))) |>
+  ungroup() |>
+  select(draw, covariate, mean_state_time_0, mean_state_time_1) |>
+  pivot_longer(-c(draw, covariate)) |>
+  group_by(covariate, name) |>
+  summarise(
+    med = median(value),
+    lci = quantile(value, 0.25),
+    llci = quantile(value, 0.025),
+    uci = quantile(value, 0.75),
+    uuci = quantile(value, 0.975),
+    .groups = "keep"
+  )
 
  p_soj_time <-    
    soujourn_time_summary |>
@@ -496,33 +478,32 @@ sim_df_summary |>
    theme_bw() +
    labs(y = "Mean time in state (days)", x = "Sample Type") +
   theme(axis.text.x = element_text(angle = 45,hjust = 1))
- # theme_bw()
 
-    soujourn_time_site_summary <-
-     model_fit$draws(format = "draws_df") |>
-      # as_tibble() |>
-      janitor::clean_names() |>
-      select(matches("draw|q_|a01.*")) |>
-      pivot_longer(-c(draw, q_1, q_2), names_to = "covariate") |>
-      # mutate(parameter = paste0("b", parameter)) |>
-      mutate(mean_state_time_0 = 1 / (q_1 * exp(value)), mean_state_time_1 = 1 / (q_2)) |>
-      ungroup() |>
-      select(draw, covariate, mean_state_time_0, mean_state_time_1) |>
-      pivot_longer(-c(draw, covariate)) |>
-      group_by(covariate, name) |>
-      summarise(
-        med = median(value),
-        lci = quantile(value, 0.25),
-        llci = quantile(value, 0.025),
-        uci = quantile(value, 0.75),
-        uuci = quantile(value, 0.975),
-        .groups = "keep"
-      )
+soujourn_time_site_summary <-
+  model_fit$draws(format = "draws_df") |>
+  # as_tibble() |>
+  janitor::clean_names() |>
+  select(matches("draw|q_|a01.*")) |>
+  pivot_longer(-c(draw, q_1, q_2), names_to = "covariate") |>
+  # mutate(parameter = paste0("b", parameter)) |>
+  mutate(mean_state_time_0 = 1 / (q_1 * exp(value)), mean_state_time_1 = 1 / (q_2)) |>
+  ungroup() |>
+  select(draw, covariate, mean_state_time_0, mean_state_time_1) |>
+  pivot_longer(-c(draw, covariate)) |>
+  group_by(covariate, name) |>
+  summarise(
+    med = median(value),
+    lci = quantile(value, 0.25),
+    llci = quantile(value, 0.025),
+    uci = quantile(value, 0.75),
+    uuci = quantile(value, 0.975),
+    .groups = "keep"
+  )
 
- p_soj_time_site <-    
+ p_soj_time_site <-
    soujourn_time_site_summary |>
    filter(grepl("0", name)) |>
-   mutate(covariate = gsub("a01_","", covariate)) |>
+   mutate(covariate = gsub("a01_", "", covariate)) |>
    mutate(
      covariate = recode_values(covariate, from = as.character(mod_location_lookup$location_id), to = mod_location_lookup$location),
      covariate = recode_values(covariate, from = location_lookup$from, to = location_lookup$to),
@@ -530,7 +511,8 @@ sim_df_summary |>
      name = case_when(
        grepl("0", name) ~ "ESBL Uncolonised",
        grepl("1", name) ~ "ESBL Colonised"
-     )) |>
+     )
+   ) |>
    # filter(covariate %in% c(2,3,4)) |>
    ggplot(aes(covariate, med, ymin = llci, ymax = uuci)) +
    geom_point() +
@@ -540,27 +522,31 @@ sim_df_summary |>
    scale_y_continuous(trans = "log10") +
    theme_bw() +
    labs(y = "Mean time in state (days)", x = "Study Site") +
-  theme(axis.text.x = element_text(angle = 45,hjust = 1))
+   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-
-p_a / p_c / p_b + ( p_sim_prev + (p_soj_time/ p_soj_time_site)) + plot_layout(heights = c(0.5,0.5,0.8,1.5)) + plot_annotation(tag_levels = "A")
-
+free(p_a, type = "label", side = "l") /
+  free(p_c, type = "label", side = "l") /
+  free(p_b, type = "label", side = "l") +
+  (free(p_sim_prev, type = "label", side = "l") +
+    (p_soj_time / p_soj_time_site)) +
+  plot_layout(heights = c(0.5, 0.5, 0.8, 1.5)) +
+  plot_annotation(tag_levels = "A")
 
 ggsave(here("plots/env_plot1.pdf"), width = 12, height = 11)
 
 # tables
 
 
-   soujourn_time_summary |>
-   mutate(
-     covariate = recode_values(covariate, from = swab_type_lookup$from, to = swab_type_lookup$to),
-     covariate = factor(covariate, levels = rev(swab_type_lookup$to)),
-     name = case_when(
-       grepl("0", name) ~ "ESBL Uncolonised",
-       grepl("1", name) ~ "ESBL Colonised"
-     )
-   ) |>  
-   ungroup() |>
+soujourn_time_summary |>
+  mutate(
+    covariate = recode_values(covariate, from = swab_type_lookup$from, to = swab_type_lookup$to),
+    covariate = factor(covariate, levels = rev(swab_type_lookup$to)),
+    name = case_when(
+      grepl("0", name) ~ "ESBL Uncolonised",
+      grepl("1", name) ~ "ESBL Colonised"
+    )
+  ) |>
+  ungroup() |>
   mutate(
     swab_type = as.character(covariate),
     state = name,
@@ -572,11 +558,11 @@ ggsave(here("plots/env_plot1.pdf"), width = 12, height = 11)
   # save_kable(file = here("tables/env_st2.html"))
   kbl(booktabs = TRUE) |>
   kable_styling(bootstrap_options = "striped") |>
-  save_kable(file = here("tables/env_st2.html"))
+  save_kable(file = here("tables/env_st2_soj_time_by_sample.html"))
 
-   soujourn_time_site_summary |>
+ soujourn_time_site_summary |>
    filter(grepl("0", name)) |>
-   mutate(covariate = gsub("a01_","", covariate)) |>
+   mutate(covariate = gsub("a01_", "", covariate)) |>
    mutate(
      covariate = recode_values(covariate, from = as.character(mod_location_lookup$location_id), to = mod_location_lookup$location),
      covariate = recode_values(covariate, from = location_lookup$from, to = location_lookup$to),
@@ -584,21 +570,21 @@ ggsave(here("plots/env_plot1.pdf"), width = 12, height = 11)
      name = case_when(
        grepl("0", name) ~ "ESBL Uncolonised",
        grepl("1", name) ~ "ESBL Colonised"
-     )) |>
+     )
+   ) |>
    ungroup() |>
-  mutate(
-    site = as.character(covariate),
-    state = name,
-    mean_time_in_state = paste0(sp_dc(med, 0), " (", sp_dc(llci, 0), " - ", sp_dc(uuci, 0), ")"),
-    .keep = "none"
-  ) |>
-  arrange(site) |>
-  kbl(booktabs = TRUE) |>
-  kable_styling(bootstrap_options = "striped") |>
-  save_kable(file = here("tables/env_st3.html"))
+   mutate(
+     site = as.character(covariate),
+     state = name,
+     mean_time_in_state = paste0(sp_dc(med, 0), " (", sp_dc(llci, 0), " - ", sp_dc(uuci, 0), ")"),
+     .keep = "none"
+   ) |>
+   arrange(site) |>
+   kbl(booktabs = TRUE) |>
+   kable_styling(bootstrap_options = "striped") |>
+   save_kable(file = here("tables/env_st3_soj_time_by_site.html"))
 
-
-# total time in state - NOT USED IN FINAL FIG
+# total time in state - NOT USED IN FINAL FIG ------------
 
 
 # from gemini
